@@ -473,12 +473,11 @@ body {
 
 .insights-list li {
     display: block;
+    position: relative;
+    padding-left: 26px;
     line-height: 1.5;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     overflow-wrap: break-word;
-    word-break: normal;
-    text-align: justify;
-    text-justify: inter-word;
 }
 
 .insights-list li::before {
