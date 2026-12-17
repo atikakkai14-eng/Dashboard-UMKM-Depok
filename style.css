@@ -472,7 +472,10 @@ body {
 }
 
 .insights-list li {
-  display: block;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
   line-height: 1.5;
   margin-bottom: 10px;
   overflow-wrap: anywhere;
