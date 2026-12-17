@@ -11,26 +11,24 @@ const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 menit
 
 // Mapping nama kolom asli (analitik publik, tanpa data pribadi sensitif)
 const COLS = {
-  jenisUsaha: "7. Jenis Usaha",
+  idUmkm: "ID UMKM",
   kecamatan: "Kecamatan",
   kelurahan: "Kelurahan",
-  omzet2023: "1. Omzet Total Tahun 2023",
-  omzet2024: "2. Omzet Total Tahun 2024",
-  omzet2025: "3. Omzet Total Tahun 2025",
-  omzet2026: "4. Omzet Total Rata-Rata 3 Bulan Terakhir (2026)",
-  peningkatanOmzet: "1. Apakah omzet usaha Anda meningkat Setiap Tahun ?",
-  tk2023: "1. Jumlah tenaga kerja diluar pemilik usaha Tahun 2023 :",
-  tk2024: "2. Jumlah tenaga kerja diluar pemilik usaha Tahun 2024:",
-  tk2025: "3. Jumlah tenaga kerja diluar pemilik usaha Tahun 2025:",
-  tk2026: "4. Jumlah tenaga kerja diluar pemilik usaha Tahun 2026:",
-  modalSebelum: "1. Modal usaha sebelum Pembinaan (Total modal usaha yang digunakan yakni stok, alat, bahan, dll) :",
-  modalSaatIni: "1. Modal usaha saat ini (Total modal usaha yang digunakan yakni stok, alat, bahan, dll) :",
-  jumlahCabang: "6. Jumlah cabang usaha yang dimiliki (jika ada tuliskan dalam bentuk angka, jika tidak ada tuliskan 0) :",
-  aset2022: "4. Jumlah Aset Tahun 2022",
-  aset2023: "5. Jumlah Aset Tahun 2023",
-  aset2024: "6. Jumlah Aset Tahun 2024",
-  aset2025: "7. Jumlah Aset Tahun 2025",
-  produkUnggulan: "1. Apakah Menurut Petugas Monev Produk ini termasuk Produk Unggulan ? (Secara Tematik khas Depok, Produksi setiap hari, Omzet minimal 20 Juta Sebulan dan ada penambahan tenaga kerja setiap Tahun)"
+  jenisUsaha: "Jenis Usaha",
+  omzet2023: "Omzet Total Tahun 2023",
+  omzet2024: "Omzet Total Tahun 2024",
+  omzet2025: "Omzet Total Tahun 2025",
+  omzet2026: "Omzet Total Rata-Rata 3 Bulan Terakhir (2026)",
+  tk2023: "Jumlah Tenaga Kerja Tahun 2023",
+  tk2024: "Jumlah Tenaga Kerja Tahun 2024",
+  tk2025: "Jumlah Tenaga Kerja Tahun 2025",
+  tk2026: "Jumlah Tenaga Kerja Tahun 2026",
+  aset2022: "Jumlah Aset Tahun 2022",
+  aset2023: "Jumlah Aset Tahun 2023",
+  aset2024: "Jumlah Aset Tahun 2024",
+  aset2025: "Jumlah Aset Tahun 2025",
+  produkUnggulan: "Status Produk Unggulan",
+  peningkatanOmzet: "Status Peningkatan Omzet"
 };
 
 // Kolom wajib untuk validasi header CSV
@@ -38,12 +36,8 @@ const REQUIRED_COLS = [
   COLS.jenisUsaha,
   COLS.kecamatan,
   COLS.kelurahan,
-  COLS.omzet2023,
-  COLS.omzet2024,
   COLS.omzet2025,
-  COLS.omzet2026,
-  COLS.peningkatanOmzet,
-  COLS.produkUnggulan
+  COLS.omzet2026
 ];
 
 Chart.register(ChartDataLabels);
@@ -56,8 +50,8 @@ let autoRefreshTimer = null;
 function getVal(row, key) {
   if (!row || typeof row !== "object") return "";
   if (row[key] !== undefined) return row[key];
-  const trimmedKey = key.trim();
-  const matchedKey = Object.keys(row).find(k => k.trim() === trimmedKey);
+  const trimmedKey = key.trim().toLowerCase();
+  const matchedKey = Object.keys(row).find(k => k.trim().toLowerCase() === trimmedKey);
   return matchedKey ? row[matchedKey] : "";
 }
 
@@ -193,8 +187,8 @@ function setRefreshLoading(loading) {
 
 function hasRequiredHeaders(fields) {
   if (!Array.isArray(fields) || fields.length === 0) return false;
-  const trimmedFields = fields.map(f => String(f || "").trim());
-  return REQUIRED_COLS.every(req => trimmedFields.includes(req.trim()));
+  const trimmedFields = fields.map(f => String(f || "").trim().toLowerCase());
+  return REQUIRED_COLS.every(req => trimmedFields.includes(req.trim().toLowerCase()));
 }
 
 async function fetchAndValidateCsv(url) {
@@ -264,14 +258,18 @@ async function loadData(isManual = false) {
         );
       }
     } catch (fallbackErr) {
-     } catch (fallbackErr) {
-  console.error("Gagal mengambil Google Sheets:", primaryErr);
-  console.error("Gagal mengambil CSV fallback:", fallbackErr);
-
-  showBanner(
-    Google Sheets gagal: ${primaryErr.message} | CSV gagal: ${fallbackErr.message},
-    "error"
+      if (rawData.length > 0) {
+        showBanner(
+          "Gagal memperbarui data dari Google Sheets maupun data-umkm.csv. Mempertahankan data terakhir yang berhasil dimuat.",
+          "error"
         );
+      } else {
+        showBanner(
+          "Gagal memuat data: URL Google Sheets belum valid/kosong dan data-umkm.csv belum tersedia atau masih kosong.",
+          "error"
+        );
+      }
+    }
   }
 
   if (loadedRows && loadedRows.length > 0) {
