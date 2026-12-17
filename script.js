@@ -264,18 +264,14 @@ async function loadData(isManual = false) {
         );
       }
     } catch (fallbackErr) {
-      if (rawData.length > 0) {
-        showBanner(
-          "Gagal memperbarui data dari Google Sheets maupun data-umkm.csv. Mempertahankan data terakhir yang berhasil dimuat.",
-          "error"
+     } catch (fallbackErr) {
+  console.error("Gagal mengambil Google Sheets:", primaryErr);
+  console.error("Gagal mengambil CSV fallback:", fallbackErr);
+
+  showBanner(
+    Google Sheets gagal: ${primaryErr.message} | CSV gagal: ${fallbackErr.message},
+    "error"
         );
-      } else {
-        showBanner(
-          "Gagal memuat data: URL Google Sheets belum valid/kosong dan data-umkm.csv belum tersedia atau masih kosong.",
-          "error"
-        );
-      }
-    }
   }
 
   if (loadedRows && loadedRows.length > 0) {
