@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Monitoring dan Evaluasi Kinerja UMKM Kota Depok 2023–2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- Chart.js & DataLabels Plugin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <!-- PapaParse untuk membaca CSV Google Sheets & data-umkm.csv -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+</head>
+<body>
+  <div class="dashboard-wrapper">
+    <!-- HEADER -->
+    <header class="dashboard-header">
+      <div class="header-left">
+        <img
+          src="logo-depok.png"
+          alt="Logo Resmi Kota Depok"
+          class="depok-logo"
+          onerror="this.style.display='none'; document.getElementById('logo-fallback').style.display='flex';"
+        />
+        <div id="logo-fallback" class="logo-fallback" style="display:none;" aria-label="Area Logo Kota Depok">
+          <span>LOGO</span>
+          <small>logo-depok.png</small>
+        </div>
+        <div class="header-divider"></div>
+      </div>
+
+      <div class="header-center">
+        <h1>Dashboard Monitoring dan Evaluasi Kinerja UMKM Kota Depok 2023–2026</h1>
+        <p class="subtitle">Visualisasi Perkembangan Omzet, Tenaga Kerja, Modal, Aset, dan Kinerja UMKM</p>
+      </div>
+
+      <div class="header-right">
+        <div class="last-updated-box">
+          <svg viewBox="0 0 24 24" class="icon-sm" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+          <div>
+            <span class="label">Terakhir Diperbarui:</span>
+            <strong id="lastUpdated">-</strong>
+          </div>
+        </div>
+        <button id="btnRefresh" class="btn-refresh" type="button">
+          <svg viewBox="0 0 24 24" class="icon-sm" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M23 4v6h-6M1 20v-6h6" />
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+          </svg>
+          <span id="btnRefreshText">Refresh Data</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- STATUS BANNER -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- MAIN BODY -->
+    <div class="dashboard-body">
+      <!-- SIDEBAR FILTER -->
+      <aside class="sidebar">
+        <div class="filter-panel">
+          <div class="filter-header">
+            <svg viewBox="0 0 24 24" class="icon-sm" fill="currentColor">
+              <path d="M3 4h18l-7 8.5V19l-4 2v-8.5L3 4z" />
+            </svg>
+            <span>Filter Data</span>
+          </div>
+
+          <div class="filter-controls">
+            <div class="filter-group">
+              <label for="filterKecamatan">
+                <span class="filter-dot dot-navy"></span> Kecamatan
+              </label>
+              <select id="filterKecamatan">
+                <option value="ALL">Semua</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="filterKelurahan">
+                <span class="filter-dot dot-royal"></span> Kelurahan
+              </label>
+              <select id="filterKelurahan">
+                <option value="ALL">Semua</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="filterJenisUsaha">
+                <span class="filter-dot dot-royal"></span> Jenis Usaha
+              </label>
+              <select id="filterJenisUsaha">
+                <option value="ALL">Semua</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="filterUnggulan">
+                <span class="filter-dot dot-gold"></span> Status Produk Unggulan
+              </label>
+              <select id="filterUnggulan">
+                <option value="ALL">Semua</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="filterPeningkatan">
+                <span class="filter-dot dot-sky"></span> Status Peningkatan Omzet
+              </label>
+              <select id="filterPeningkatan">
+                <option value="ALL">Semua</option>
+              </select>
+            </div>
+
+            <button id="btnResetFilter" class="btn-reset" type="button">
+              <svg viewBox="0 0 24 24" class="icon-sm" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              <span>Reset Filter</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- MAIN ANALYTICS AREA -->
+      <main class="main-content">
+        <!-- ROW 1: 4 SCORECARDS -->
+        <section class="row-scorecards">
+          <div class="scorecard">
+            <div class="sc-icon bg-royal-soft">
+              <svg viewBox="0 0 24 24" fill="currentColor" class="icon-lg text-royal">
+                <path d="M4 4h16v3l-1 4H5L4 7V4zm1 8h14v8H5v-8zm5 2v4h4v-4h-4z"/>
+              </svg>
+            </div>
+            <div class="sc-body">
+              <span class="sc-label">Total UMKM</span>
+              <strong id="kpiTotalUmkm" class="sc-value">-</strong>
+              <span class="sc-sub">Unit usaha terdata</span>
+            </div>
+          </div>
+
+          <div class="scorecard">
+            <div class="sc-icon bg-gold-soft">
+              <svg viewBox="0 0 24 24" fill="currentColor" class="icon-lg text-gold">
+                <ellipse cx="12" cy="6" rx="8" ry="3"/>
+                <path d="M4 6v4c0 1.66 3.58 3 8 3s8-1.34 8-3V6M4 10v4c0 1.66 3.58 3 8 3s8-1.34 8-3v-4M4 14v4c0 1.66 3.58 3 8 3s8-1.34 8-3v-4"/>
+              </svg>
+            </div>
+            <div class="sc-body">
+              <span class="sc-label">Total Omzet Tahun 2025</span>
+              <strong id="kpiOmzet2025" class="sc-value sc-currency">-</strong>
+              <span class="sc-sub">Akumulasi omzet</span>
+            </div>
+          </div>
+
+          <div class="scorecard">
+            <div class="sc-icon bg-sky-soft">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" class="icon-lg text-royal">
+                <polyline points="3 17 9 11 13 15 21 7"/>
+                <polyline points="15 7 21 7 21 13"/>
+              </svg>
+            </div>
+            <div class="sc-body">
+              <span class="sc-label">Omzet Rata-Rata 3 Bulan (2026)</span>
+              <strong id="kpiOmzet2026" class="sc-value sc-currency">-</strong>
+              <span id="kpiOmzet2026Sub" class="sc-sub">Akumulasi rata-rata 3 bulan terakhir</span>
+            </div>
+          </div>
+
+          <div class="scorecard">
+            <div class="sc-icon bg-sky-soft">
+              <svg viewBox="0 0 24 24" fill="currentColor" class="icon-lg text-sky-strong">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 6.91-1.01L12 2z"/>
+              </svg>
+            </div>
+            <div class="sc-body">
+              <span class="sc-label">UMKM Produk Unggulan</span>
+              <strong id="kpiUnggulan" class="sc-value">-</strong>
+              <span id="kpiUnggulanSub" class="sc-sub">Berdasarkan penilaian Monev</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ROW 2: 2 MAIN CHARTS -->
+        <section class="row-two-charts">
+          <div class="card chart-card">
+            <h2 class="card-title">
+              <span class="title-icon">📊</span> Tren Omzet UMKM Tahun 2023–2025
+            </h2>
+            <div class="chart-container">
+              <canvas id="chartOmzetTrend"></canvas>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <h2 class="card-title">
+              <span class="title-icon">🧾</span> Jumlah UMKM Berdasarkan Jenis Usaha
+            </h2>
+            <div class="chart-container">
+              <canvas id="chartJenisUsaha"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- ROW 3: 3 CHARTS -->
+        <section class="row-three-charts">
+          <div class="card chart-card span-wide">
+            <h2 class="card-title">
+              <span class="title-icon">📍</span> Persebaran UMKM Berdasarkan Kecamatan
+            </h2>
+            <div class="chart-container">
+              <canvas id="chartKecamatan"></canvas>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <h2 class="card-title">
+              <span class="title-icon">⭐</span> Status Produk Unggulan
+            </h2>
+            <div class="chart-container donut-wrap">
+              <canvas id="chartUnggulan"></canvas>
+              <div id="donutCenterText" class="donut-center-text">
+                <strong>-</strong>
+                <span>- UMKM</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <h2 class="card-title">
+              <span class="title-icon">📈</span> Peningkatan Omzet
+            </h2>
+            <div class="chart-container">
+              <canvas id="chartPeningkatan"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- ROW 4: 2 CHARTS + INSIGHTS -->
+        <section class="row-bottom">
+          <div class="card chart-card">
+            <h2 class="card-title">
+              <span class="title-icon">👥</span> Perkembangan Jumlah Tenaga Kerja
+            </h2>
+            <div class="chart-container">
+              <canvas id="chartTenagaKerja"></canvas>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <h2 class="card-title">
+              <span class="title-icon">🪙</span> Perkembangan Aset UMKM
+            </h2>
+            <div class="chart-container">
+              <canvas id="chartAset"></canvas>
+            </div>
+          </div>
+
+          <div class="card insights-card">
+            <h2 class="card-title">
+              <span class="title-icon">💡</span> Ringkasan Insights
+            </h2>
+            <ul id="insightsList" class="insights-list">
+              <li>Menunggu data dari Google Sheets atau data-umkm.csv...</li>
+            </ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
