@@ -11,24 +11,26 @@ const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 menit
 
 // Mapping nama kolom asli (analitik publik, tanpa data pribadi sensitif)
 const COLS = {
-  idUmkm: "ID UMKM",
+  jenisUsaha: "7. Jenis Usaha",
   kecamatan: "Kecamatan",
   kelurahan: "Kelurahan",
-  jenisUsaha: "Jenis Usaha",
-  omzet2023: "Omzet Total Tahun 2023",
-  omzet2024: "Omzet Total Tahun 2024",
-  omzet2025: "Omzet Total Tahun 2025",
-  omzet2026: "Omzet Total Rata-Rata 3 Bulan Terakhir (2026)",
-  tk2023: "Jumlah Tenaga Kerja Tahun 2023",
-  tk2024: "Jumlah Tenaga Kerja Tahun 2024",
-  tk2025: "Jumlah Tenaga Kerja Tahun 2025",
-  tk2026: "Jumlah Tenaga Kerja Tahun 2026",
-  aset2022: "Jumlah Aset Tahun 2022",
-  aset2023: "Jumlah Aset Tahun 2023",
-  aset2024: "Jumlah Aset Tahun 2024",
-  aset2025: "Jumlah Aset Tahun 2025",
-  produkUnggulan: "Status Produk Unggulan",
-  peningkatanOmzet: "Status Peningkatan Omzet"
+  omzet2023: "1. Omzet Total Tahun 2023",
+  omzet2024: "2. Omzet Total Tahun 2024",
+  omzet2025: "3. Omzet Total Tahun 2025",
+  omzet2026: "4. Omzet Total Rata-Rata 3 Bulan Terakhir (2026)",
+  peningkatanOmzet: "1. Apakah omzet usaha Anda meningkat Setiap Tahun ?",
+  tk2023: "1. Jumlah tenaga kerja diluar pemilik usaha Tahun 2023 :",
+  tk2024: "2. Jumlah tenaga kerja diluar pemilik usaha Tahun 2024:",
+  tk2025: "3. Jumlah tenaga kerja diluar pemilik usaha Tahun 2025:",
+  tk2026: "4. Jumlah tenaga kerja diluar pemilik usaha Tahun 2026:",
+  modalSebelum: "1. Modal usaha sebelum Pembinaan (Total modal usaha yang digunakan yakni stok, alat, bahan, dll) :",
+  modalSaatIni: "1. Modal usaha saat ini (Total modal usaha yang digunakan yakni stok, alat, bahan, dll) :",
+  jumlahCabang: "6. Jumlah cabang usaha yang dimiliki (jika ada tuliskan dalam bentuk angka, jika tidak ada tuliskan 0) :",
+  aset2022: "4. Jumlah Aset Tahun 2022",
+  aset2023: "5. Jumlah Aset Tahun 2023",
+  aset2024: "6. Jumlah Aset Tahun 2024",
+  aset2025: "7. Jumlah Aset Tahun 2025",
+  produkUnggulan: "1. Apakah Menurut Petugas Monev Produk ini termasuk Produk Unggulan ? (Secara Tematik khas Depok, Produksi setiap hari, Omzet minimal 20 Juta Sebulan dan ada penambahan tenaga kerja setiap Tahun)"
 };
 
 // Kolom wajib untuk validasi header CSV
@@ -36,8 +38,12 @@ const REQUIRED_COLS = [
   COLS.jenisUsaha,
   COLS.kecamatan,
   COLS.kelurahan,
+  COLS.omzet2023,
+  COLS.omzet2024,
   COLS.omzet2025,
-  COLS.omzet2026
+  COLS.omzet2026,
+  COLS.peningkatanOmzet,
+  COLS.produkUnggulan
 ];
 
 Chart.register(ChartDataLabels);
@@ -50,13 +56,19 @@ let autoRefreshTimer = null;
 function getVal(row, key) {
   if (!row || typeof row !== "object") return "";
   if (row[key] !== undefined) return row[key];
-  const trimmedKey = key.trim().toLowerCase();
-  const matchedKey = Object.keys(row).find(k => k.trim().toLowerCase() === trimmedKey);
+  const trimmedKey = key.trim();
+  const matchedKey = Object.keys(row).find(k => k.trim() === trimmedKey);
   return matchedKey ? row[matchedKey] : "";
 }
 
 /**
  * parseNum(): Membaca angka Rupiah/bilangan dari Excel maupun Google Sheets secara akurat.
+ * - Tidak mengubah nilai yang sudah bertipe Number
+ * - Mempertahankan nilai 0 sebagai 0
+ * - Data kosong / "-" / teks tidak valid mengembalikan null (bukan 0)
+ * - Mendukung pemisah ribuan koma maupun titik (Rp 231,432,851,810 | 23.500.000)
+ *   serta desimal 2 digit di akhir (Rp7.669.256.838,50 | 7669256838.50)
+ * - Tidak membulatkan nilai sebelum penjumlahan
  */
 function parseNum(value) {
   if (value === null || value === undefined) return null;
@@ -69,9 +81,11 @@ function parseNum(value) {
     return null;
   }
 
+  // Hapus simbol Rp, spasi, dan awalan/akhiran non-numerik
   str = str.replace(/rp/gi, "").replace(/\s+/g, "");
   if (str === "") return null;
 
+  // Deteksi apakah ada tanda negatif
   let sign = 1;
   if (str.startsWith("-")) {
     sign = -1;
@@ -83,6 +97,7 @@ function parseNum(value) {
   let normalized = str;
 
   if (hasComma && hasDot) {
+    // Pemisah terakhir adalah desimal jika diikuti 1-2 digit
     const lastComma = str.lastIndexOf(",");
     const lastDot = str.lastIndexOf(".");
     if (lastComma > lastDot && str.length - lastComma - 1 <= 2) {
@@ -113,6 +128,10 @@ function parseNum(value) {
   return Number.isFinite(num) ? num : null;
 }
 
+/**
+ * parseLabor(): Normalisasi data tenaga kerja secara ketat.
+ * Jawaban teks seperti "Belum ada", "Blum ada", "Tidak ada", dll. diabaikan (null).
+ */
 function parseLabor(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
@@ -187,8 +206,8 @@ function setRefreshLoading(loading) {
 
 function hasRequiredHeaders(fields) {
   if (!Array.isArray(fields) || fields.length === 0) return false;
-  const trimmedFields = fields.map(f => String(f || "").trim().toLowerCase());
-  return REQUIRED_COLS.every(req => trimmedFields.includes(req.trim().toLowerCase()));
+  const trimmedFields = fields.map(f => String(f || "").trim());
+  return REQUIRED_COLS.every(req => trimmedFields.includes(req.trim()));
 }
 
 async function fetchAndValidateCsv(url) {
@@ -199,6 +218,7 @@ async function fetchAndValidateCsv(url) {
   const text = await response.text();
   const trimmed = text.trim();
 
+  // Tolak jika server mengembalikan halaman HTML bukan CSV
   if (!trimmed || /^<!doctype html|^<html/i.test(trimmed)) {
     throw new Error("Sumber data mengembalikan halaman HTML, bukan file CSV yang valid.");
   }
@@ -243,6 +263,7 @@ async function loadData(isManual = false) {
       throw new Error("URL Google Sheets belum diisi.");
     }
   } catch (primaryErr) {
+    // Fallback ke data-umkm.csv
     try {
       loadedRows = await fetchAndValidateCsv(FALLBACK_CSV_URL);
       sourceLabel = "data-umkm.csv (fallback)";
@@ -291,6 +312,9 @@ async function loadData(isManual = false) {
   setRefreshLoading(false);
 }
 
+// ==========================================================
+// SLICER / FILTER
+// ==========================================================
 function uniqueSorted(arr) {
   return [...new Set(arr.map(v => String(v || "").trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "id")
@@ -346,6 +370,9 @@ function applyFilters() {
   updateDashboard(filtered);
 }
 
+// ==========================================================
+// PERHITUNGAN & VISUALISASI
+// ==========================================================
 function sumColumn(data, colName, parser = parseNum) {
   let total = 0;
   let validCount = 0;
@@ -394,6 +421,7 @@ function updateDashboard(data) {
   const peningkatanTidak = data.filter(r => normalizeYesNo(getVal(r, COLS.peningkatanOmzet)) === "Tidak").length;
   const totalPeningkatanValid = peningkatanYa + peningkatanTidak;
 
+  // SCORECARDS
   document.getElementById("kpiTotalUmkm").textContent = totalUmkm.toLocaleString("id-ID");
   document.getElementById("kpiOmzet2025").textContent = formatRupiahFull(omzet2025.total);
   document.getElementById("kpiOmzet2026").textContent = formatRupiahFull(omzet2026.total);
@@ -407,6 +435,7 @@ function updateDashboard(data) {
       ? `Dari ${totalUnggulanValid} jawaban valid`
       : `Berdasarkan penilaian Monev`;
 
+  // GRAFIK 1: Tren Omzet UMKM 2023-2025
   destroyChart("chartOmzetTrend");
   charts.chartOmzetTrend = new Chart(document.getElementById("chartOmzetTrend"), {
     type: "bar",
@@ -445,6 +474,7 @@ function updateDashboard(data) {
     }
   });
 
+  // GRAFIK 2: Top 10 Jenis Usaha
   const jenisEntries = countBy(data, r => getVal(r, COLS.jenisUsaha)).slice(0, 10);
   destroyChart("chartJenisUsaha");
   charts.chartJenisUsaha = new Chart(document.getElementById("chartJenisUsaha"), {
@@ -482,6 +512,7 @@ function updateDashboard(data) {
     }
   });
 
+  // GRAFIK 3: Persebaran Kecamatan
   const kecEntries = countBy(data, r => getVal(r, COLS.kecamatan));
   destroyChart("chartKecamatan");
   charts.chartKecamatan = new Chart(document.getElementById("chartKecamatan"), {
@@ -515,6 +546,7 @@ function updateDashboard(data) {
     }
   });
 
+  // GRAFIK 4: Donut Status Produk Unggulan
   const pctUnggulanYa = totalUnggulanValid > 0 ? ((unggulanYa / totalUnggulanValid) * 100).toFixed(1) : "0.0";
   document.getElementById("donutCenterText").innerHTML = `<strong>${pctUnggulanYa}%</strong><span>${unggulanYa} UMKM</span>`;
 
@@ -553,6 +585,7 @@ function updateDashboard(data) {
     }
   });
 
+  // GRAFIK 5: Pie Peningkatan Omzet
   destroyChart("chartPeningkatan");
   charts.chartPeningkatan = new Chart(document.getElementById("chartPeningkatan"), {
     type: "pie",
@@ -587,6 +620,7 @@ function updateDashboard(data) {
     }
   });
 
+  // GRAFIK 6: Line Perkembangan Tenaga Kerja
   const tkData = [
     sumColumn(data, COLS.tk2023, parseLabor).total,
     sumColumn(data, COLS.tk2024, parseLabor).total,
@@ -628,6 +662,7 @@ function updateDashboard(data) {
     }
   });
 
+  // GRAFIK 7: Perkembangan Aset UMKM
   const asetData = [
     sumColumn(data, COLS.aset2022).total,
     sumColumn(data, COLS.aset2023).total,
@@ -668,6 +703,7 @@ function updateDashboard(data) {
     }
   });
 
+  // PANEL INSIGHTS OTOMATIS
   const insightsEl = document.getElementById("insightsList");
   if (totalUmkm === 0) {
     insightsEl.innerHTML = `<li>Belum ada data yang sesuai filter atau sumber CSV belum berisi data.</li>`;
@@ -691,6 +727,9 @@ function updateDashboard(data) {
   `;
 }
 
+// ==========================================================
+// EVENT LISTENERS & AUTO REFRESH
+// ==========================================================
 document.getElementById("filterKecamatan").addEventListener("change", () => {
   updateKelurahanOptions();
   applyFilters();
